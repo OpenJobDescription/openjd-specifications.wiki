@@ -135,7 +135,7 @@ we created the following as a starting point for our Blender script:
 #!/bin/bash
 
 # Return an error code if any command in the script fails.
-set -eou pipefail
+set -euo pipefail
 
 # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
 # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -185,7 +185,7 @@ script such that the scene file, output directory, and frames to render can all 
 #!/bin/bash
 
 # Return an error code if any command in the script fails.
-set -eou pipefail
+set -euo pipefail
 
 # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
 # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -234,7 +234,7 @@ on how to run FFmpeg:
 ```bash
 #!/bin/bash
 
-set -eou pipefail
+set -euo pipefail
 
 ffmpeg -y -r 10 -start_number 1 -i output_frames/frame-%03d.png -pix_fmt yuv420p \
     -vf "scale=in_color_matrix=bt709:out_color_matrix=bt709" \
@@ -256,7 +256,7 @@ Then modify it so that it accepts arguments from the command line:
 ```bash
 #!/bin/bash
 
-set -eou pipefail
+set -euo pipefail
 
 INPUT_DIR="$1"
 OUTPUT_FILENAME="$2"
@@ -375,7 +375,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -570,7 +570,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -617,7 +617,7 @@ steps:
           data: |
             #!/bin/bash
 
-            set -eou pipefail
+            set -euo pipefail
 
             INPUT_DIR="$1"
             OUTPUT_FILENAME="$2"
@@ -742,7 +742,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -789,7 +789,7 @@ steps:
           data: |
             #!/bin/bash
 
-            set -eou pipefail
+            set -euo pipefail
 
             INPUT_DIR="$1"
             OUTPUT_FILENAME="$2"
@@ -947,7 +947,7 @@ a single frame at a time looks like:
 #!/bin/bash
 
 # Return an error code if any command in the script fails.
-set -eou pipefail
+set -euo pipefail
 
 # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
 # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -1111,7 +1111,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -1157,7 +1157,7 @@ steps:
           data: |
             #!/bin/bash
 
-            set -eou pipefail
+            set -euo pipefail
 
             INPUT_DIR="$1"
             OUTPUT_FILENAME="$2"
@@ -1359,7 +1359,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -1405,7 +1405,7 @@ steps:
           data: |
             #!/bin/bash
 
-            set -eou pipefail
+            set -euo pipefail
 
             INPUT_DIR="$1"
             OUTPUT_FILENAME="$2"
@@ -1499,7 +1499,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -1545,7 +1545,7 @@ steps:
           data: |
             #!/bin/bash
 
-            set -eou pipefail
+            set -euo pipefail
 
             INPUT_DIR="$1"
             OUTPUT_FILENAME="$2"
@@ -1593,7 +1593,7 @@ embedded file so that it becomes:
 #!/bin/bash
 
 # Return an error code if any command in the script fails.
-set -eou pipefail
+set -euo pipefail
 
 SCENE="$1"
 OUTDIR="$2"
@@ -1618,7 +1618,7 @@ For this case, modify the `render.sh` embedded file so that the testing code is 
 #!/bin/bash
 
 # Return an error code if any command in the script fails.
-set -eou pipefail
+set -euo pipefail
 
 # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
 # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -1832,7 +1832,7 @@ steps:
             #!/bin/bash
 
             # Return an error code if any command in the script fails.
-            set -eou pipefail
+            set -euo pipefail
 
             # Use Blender's scripting interface to reduce the scene resolution and sampling rate to speed up testing.
             # See https://www.gnu.org/savannah-checkouts/gnu/bash/manual/bash.html#Here-Documents
@@ -1879,7 +1879,7 @@ steps:
           data: |
             #!/bin/bash
 
-            set -eou pipefail
+            set -euo pipefail
 
             INPUT_DIR="$1"
             OUTPUT_FILENAME="$2"
