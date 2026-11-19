@@ -337,7 +337,8 @@ userInterface:  # @optional
 
 ```
 
-Where `<intstring>` is a string whose value is the string representation of an integer value in base-10, and:
+Where `<intstring>` is a string whose value is the string representation of an integer value in base-10, with optional
+white space around it (see [Numeric strings](#75-numeric-strings)), and:
 
 1. *name* — The name by which the parameter is referenced. See: [&lt;Identifier&gt;](#71-identifier).
 2. *description* — A description to apply to the parameter. It has no functional purpose, but may appear in UI elements.
@@ -395,7 +396,7 @@ userInterface: # @optional
 ```
 
 Where `<floatstring>` is a string whose value is the string representation of a floating point or integer value in
-base-10, and:
+base-10, with optional white space around it (see [Numeric strings](#75-numeric-strings)), and:
 
 1. *name* — The name by which the parameter is referenced. See: [&lt;Identifier&gt;](#71-identifier).
 2. *description* — A description to apply to the parameter. It has no functional purpose, but may appear in UI elements.
@@ -425,6 +426,10 @@ base-10, and:
     5. *singleStepDelta* — How much the value changes for a single step modification, such as selecting an up or down
        arrow in the user interface control. If *decimals* is provided, this is an absolute value, otherwise it is the
        fraction of the current value to use as an adaptive step.
+
+In a format string, a value given as a `<float>` number is written as Python's `repr(float)` writes it, as the
+[Expression Language](2026-02-Expression-Language#134-float-value-pass-through) writes a computed float, except that
+zero is always `0.0`: `default: 2` is `2.0`, and `default: 1.0e+20` is `1e+20`.
 
 With the EXPR extension, the value of a Job Parameter of this type is referenced in format strings as `Param.<name>`, returning a `float` type value.
 
@@ -688,13 +693,13 @@ Defines a job parameter that accepts a list of integer values.
 name: <Identifier>
 type: "LIST[INT]"
 description: <Description> # @optional
-default: [ <integer>, ... ] # @optional
+default: [ <integer> | <intstring>, ... ] # @optional
 minLength: <integer> # @optional
 maxLength: <integer> # @optional
 item: # @optional
-  allowedValues: [ <integer>, ... ] # @optional
-  minValue: <integer> # @optional
-  maxValue: <integer> # @optional
+  allowedValues: [ <integer> | <intstring>, ... ] # @optional
+  minValue: <integer> | <intstring> # @optional
+  maxValue: <integer> | <intstring> # @optional
 userInterface: # @optional
    control: enum("SPIN_BOX_LIST", "HIDDEN") # @optional
    label: <UserInterfaceLabelStringValue> # @optional
@@ -720,6 +725,10 @@ Where:
     3. *groupLabel* — See: [&lt;UserInterfaceLabelStringValue&gt;](#26-userinterfacelabelstringvalue).
     4. *singleStepDelta* — How much the value changes for a single step modification.
 
+Each item of a value given for this parameter when a Job is created, each item of *default* and
+*item.allowedValues*, and *item.minValue* and *item.maxValue* may be an integer or an `<intstring>` (see
+[Numeric strings](#75-numeric-strings)). For example, `[1, " 2 "]` is the list `[1, 2]`.
+
 The value of a Job Parameter of this type is referenced in format strings as:
 
 1. `Param.<name>` — Returns a `list[int]` type value.
@@ -734,13 +743,13 @@ Defines a job parameter that accepts a list of floating-point values.
 name: <Identifier>
 type: "LIST[FLOAT]"
 description: <Description> # @optional
-default: [ <float>, ... ] # @optional
+default: [ <float> | <floatstring>, ... ] # @optional
 minLength: <integer> # @optional
 maxLength: <integer> # @optional
 item: # @optional
-  allowedValues: [ <float>, ... ] # @optional
-  minValue: <float> # @optional
-  maxValue: <float> # @optional
+  allowedValues: [ <float> | <floatstring>, ... ] # @optional
+  minValue: <float> | <floatstring> # @optional
+  maxValue: <float> | <floatstring> # @optional
 userInterface: # @optional
    control: enum("SPIN_BOX_LIST", "HIDDEN") # @optional
    label: <UserInterfaceLabelStringValue> # @optional
@@ -767,6 +776,14 @@ Where:
     3. *groupLabel* — See: [&lt;UserInterfaceLabelStringValue&gt;](#26-userinterfacelabelstringvalue).
     4. *decimals* — The number of places editable after the decimal point.
     5. *singleStepDelta* — How much the value changes for a single step modification.
+
+Each item of a value given for this parameter when a Job is created, each item of *default* and
+*item.allowedValues*, and *item.minValue* and *item.maxValue* may be a number or a `<floatstring>` (see
+[Numeric strings](#75-numeric-strings)). An item of a value or of *default* given as a `<floatstring>` keeps the text
+it was written with, without the white space around it, as in
+[Float Value Pass-Through](2026-02-Expression-Language#134-float-value-pass-through). For example, given
+`[" 1.00 ", "2.50"]`, `{{Param.<name>[0]}}` resolves to `1.00`, and with `default: [1.5, "2.50"]`,
+`{{Param.<name>[1]}}` resolves to `2.50`.
 
 The value of a Job Parameter of this type is referenced in format strings as:
 
@@ -826,16 +843,16 @@ like representing graph adjacency lists for task-task dependencies.
 name: <Identifier>
 type: "LIST[LIST[INT]]"
 description: <Description> # @optional
-default: [ [ <integer>, ... ], ... ] # @optional
+default: [ [ <integer> | <intstring>, ... ], ... ] # @optional
 minLength: <integer> # @optional
 maxLength: <integer> # @optional
 item: # @optional
   minLength: <integer> # @optional
   maxLength: <integer> # @optional
   item: # @optional
-    allowedValues: [ <integer>, ... ] # @optional
-    minValue: <integer> # @optional
-    maxValue: <integer> # @optional
+    allowedValues: [ <integer> | <intstring>, ... ] # @optional
+    minValue: <integer> | <intstring> # @optional
+    maxValue: <integer> | <intstring> # @optional
 userInterface: # @optional
    control: enum("HIDDEN") # @optional
    label: <UserInterfaceLabelStringValue> # @optional
@@ -858,6 +875,10 @@ Where:
     1. *control* — The only supported control is "HIDDEN", which hides the parameter from the user interface.
     2. *label* — See: [&lt;UserInterfaceLabelStringValue&gt;](#26-userinterfacelabelstringvalue).
     3. *groupLabel* — See: [&lt;UserInterfaceLabelStringValue&gt;](#26-userinterfacelabelstringvalue).
+
+Each integer in an inner list of a value given for this parameter when a Job is created or of *default*, each item of
+*item.item.allowedValues*, and *item.item.minValue* and *item.item.maxValue* may be an integer or an `<intstring>` (see
+[Numeric strings](#75-numeric-strings)). For example, `[[1, " 2 "], ["3"]]` is `[[1, 2], [3]]`.
 
 The value of a Job Parameter of this type is referenced in format strings as:
 
@@ -1002,14 +1023,15 @@ max: <positivefloat> | <positivefloatstring> # @optional @fmtstring @extension F
 Where:`<nonnegativefloatstring>` is a string whose value is the string
 representation of a non-zero and positive floating point or integer value in
 base-10, `<positivefloatstring>` is a string whose value is the string
-representation of a positive floating point or integer value in base-10, and:
+representation of a positive floating point or integer value in base-10, each with optional white space around it
+(see [Numeric strings](#75-numeric-strings)), and:
 
 1. *name* — Is a dotted name that identifies the specific host capability that is being required.
 2. *min* — If provided, then the host must have at least the given amount of the named capability available and reserved
    for a Session running Tasks from this Step to be scheduled to the host. If not provided, then the default is 0 unless
    the specific host capability defines a minimum. Can only be a
    `<nonnegativefloatstring>` when using the extension `FEATURE_BUNDLE_1`.
-3. *max* — If provided, then the host must have at least the given amount of the named capability available and reserved
+3. *max* — If provided, then the host must have at most the given amount of the named capability available and reserved
    for a Session running Tasks from this Step to be scheduled to the host. Can
    only be a `<positivefloatstring>` when using the extension `FEATURE_BUNDLE_1`.
 
@@ -1151,7 +1173,8 @@ With:
 
 Where `<intstring>` is a string whose value is the string representation of an integer value in base-10,
 `<TaskParameterStringValue>` (See [&lt;TaskParameterStringValue&gt;](#342-taskparameterstringvalue)) must resolve to the
-string representation of an integer value in base-10, and:
+string representation of an integer value in base-10, each with optional white space around it
+(see [Numeric strings](#75-numeric-strings)), and:
 
 1. *name* — The name of the parameter.
 2. *type* — The literal "INT", defining this parameter as integer valued.
@@ -1189,11 +1212,17 @@ With:
 3. `<SkipRange>` = `x-y:n`— The set of values
    $`\{x\}\cup\{x+mn: m\in\mathbb{Z}^+, x+mn\leq y\textrm{ if }n>0, x+mn\geq y\textrm{ if }n<0\}`$
 
-Subject to the constraint no two ranges in the expression are allowed to overlap.
+Subject to the constraint that no two elements of the expression overlap. The *span* of an element is the interval
+from the smallest to the largest value in its set, not its written endpoints, so the span of "1-10:4" is 1 to 9 and
+the span of "19-23:5" is the single value 19. Two elements overlap when their spans share at least one integer, even
+when their sets share no value: "1-9:2,2-10:2" is an error, since the spans 1 to 9 and 2 to 10 intersect.
 
 The number of values that an `<IntRangeExpr>` expands to is not constrained by this specification. In particular, the maximum of 1024 elements that §3.4.1.1 places on an `<IntRangeList>` does not apply to this form; expressing a range of more than 1024 values, such as a long frame range, is the motivating use-case for it. An implementation that needs to bound the number of Tasks a Step may define is expected to do so with its own limit on the Task count, not by constraining this expression.
 
 The elements of the range expression are combined to form a list of values in increasing order.
+
+The value of a range expression is this list; the way it is written, including the order of its elements, how its
+values are split into elements, and white space, is not part of the value.
 
 For example:
 
@@ -1205,7 +1234,62 @@ For example:
 |"1-5:2"|`[1,3,5]`|
 |"10-15:2,1-5"|`[1,2,3,4,5,10,12,14]`|
 |"1-10:4"|`[1,5,9]`|
-|"1-10:4,10-15"|Error: ranges overlap|
+|"1-10:4,10-15"|`[1,5,9,10,11,12,13,14,15]`|
+|"1-10:4,9-15"|Error: ranges overlap|
+|"1-9:2,2-10:2"|Error: ranges overlap|
+
+**Canonical form.** Each range expression value has one *canonical form*, a string determined by its list of values
+alone. Wherever this specification writes a range expression value as a string, it is written in its canonical form,
+unless the specification gives that value another form (as it does for a `CONTIGUOUS` chunk; see
+[&lt;ChunkIntTaskParameterDefinition&gt;](#3415-chunkinttaskparameterdefinition-extension-task_chunking)).
+
+For a list of values $`v_1 < v_2 < \dots < v_n`$, the canonical form is built by splitting the list, from the left,
+into runs:
+
+1. A run starts at the first value not yet in a run, $`v_i`$. If $`v_i`$ is the last value, the run is $`v_i`$ alone.
+2. Otherwise let $`s = v_{i+1} - v_i`$, and extend the run to the last value $`v_j`$ such that every two consecutive
+   values from $`v_i`$ to $`v_j`$ differ by $`s`$.
+3. If the run has three or more values ($`j \geq i + 2`$), it is $`v_i, \dots, v_j`$, and the next run starts at
+   $`v_{j+1}`$. Otherwise the run is $`v_i`$ alone, and the next run starts at $`v_{i+1}`$.
+
+Each run is written as `x` when it is the single value `x`; as `x-y` when its values are `x` to `y` with step 1; and
+as `x-y:s` when they are `x` to `y` with step `s` > 1. Integers are written in base 10, with a leading `-` when
+negative, and with no `+` sign and no leading zeros. The runs are joined by `,`, with no white space.
+
+The canonical form is a valid `<IntRangeExpr>` whose list of values is the original list. Parsing it and writing the
+result in canonical form again gives the same string, and two range expressions have the same canonical form exactly
+when they have the same list of values.
+
+|List of values|**Canonical form**|
+|---|---|
+|`[5]`|"5"|
+|`[1,2]`|"1,2"|
+|`[1,2,3]`|"1-3"|
+|`[1,3,5,7,9]`|"1-9:2"|
+|`[3,7]`|"3,7"|
+|`[1,3,4,5]`|"1,3-5"|
+|`[1,2,4]`|"1,2,4"|
+|`[1,2,3,5,7,9]`|"1-3,5-9:2"|
+|`[2,4,6,8,9,10]`|"2-8:2,9,10"|
+|`[13,14,15,16,17,18,19]`|"13-19"|
+|`[-3,-2,-1]`|"-3--1"|
+|`[-2,-1,3,4,5,7,8,9,12,100]`|"-2,-1,3-5,7-9,12,100"|
+
+So "1-10:4" is written "1-9:4", "5-1:-1" is written "1-5", "1,3,5,7,9" is written "1-9:2", and "19-23:5,13-18" and
+"13-18,19" are both written "13-19".
+
+A range expression can denote very many values with few elements, and an implementation should compute the canonical
+form without listing the values. One way (informative): represent the value as a sequence of arithmetic progressions
+in increasing order, each with a start, a positive step, and a count. Each `<Int>`, `<Range>`, or `<SkipRange>`
+element of the grammar is one progression. Walk the runs as above. Extending a run along a progression whose step is
+$`s`$ jumps to the end of that progression in one move, and crossing to the next progression compares its first value
+with the current one. Each progression is visited a bounded number of times, so the work is proportional to the number
+of progressions and never to the number of values. The canonical form has at most two runs per progression, so an
+implementation that keeps a range expression as the runs of its canonical form, and builds new values from those runs,
+does this work in time proportional to the number of runs. Reading an arbitrary `<IntRangeExpr>` is proportional to
+its number of elements, which can exceed its number of runs: "1,2,3,4,5,6" has six elements and one run. The step of a
+run of three or more values fits in a 64-bit signed integer; the difference between two consecutive values may not, so
+an implementation computes $`s`$ in wider arithmetic or checks for overflow first.
 
 ##### 3.4.1.2. `<FloatTaskParameterDefinition>`
 
@@ -1225,7 +1309,8 @@ With:
 
 Where `<floatstring>` is a string whose value is the string representation of a floating point value in base-10,
 `<TaskParameterStringValue>` (See [&lt;TaskParameterStringValue&gt;](#342-taskparameterstringvalue)) must resolve to the
-string representation of a floating point value in base-10, and:
+string representation of a floating point value in base-10, each with optional white space around it
+(see [Numeric strings](#75-numeric-strings)), and:
 
 1. *name* — The name of the parameter.
 2. *type* — The literal "FLOAT", defining this parameter as floating point valued.
@@ -1320,9 +1405,12 @@ See section `<IntTaskParameterDefinition>` for the definitions of `<IntRangeExpr
         for each chunk.
         1. Minimum value: 0
     3. *rangeConstraint* — If CONTIGUOUS, a chunk must always be a contiguous range
-        of integers with two integers separated by "-" like a single "5-5" or interval "1-10".
-        If NONCONTIGUOUS, a chunk can be an arbitrary set of integers following the
-        `<IntRangeExpr>` syntax like "1,3,7-10:2". Frame ranges are inclusive, so "10-20" contains 11 frames.
+        of integers, written as two integers separated by "-", `<N>-<M>`, like a single "5-5" or interval "1-10",
+        even when it has one or two values. This is the only range expression value this specification does not
+        write in canonical form.
+        If NONCONTIGUOUS, a chunk can be an arbitrary set of integers, written in the canonical form of
+        [§3.4.1.1.1](#34111-intrangeexpr) like "1,3,7,9" or "1-3,5-9:2". Frame ranges are inclusive, so "10-20"
+        contains 11 frames.
 5. `<IntRangeList>` is subject to the constraints:
    * Minimum number of elements: If provided, then this list must contain at least one element.
    * Maximum number of elements: The list must not contain more than 1024 elements.
@@ -1340,6 +1428,10 @@ A [Format String](#73-format-strings) subject to the following constraints:
 1. Allowed characters: Any
 2. Minimum length: 1 character.
 3. Maximum length: 1024 characters after the format string has been resolved.
+
+With the EXPR extension, an element of a task parameter's `range` list that is exactly `"{{<expr>}}"` is a list
+item, which can resolve to no value or to several. See
+[Task Parameter Range Field Extensions](2026-02-Expression-Language#1312-task-parameter-range-field-extensions).
 
 #### 3.4.3. `<CombinationExpr>`
 
@@ -1738,7 +1830,8 @@ cancelation: <CancelationMethod> # @optional
 ```
 
 Where `<posintstring>` is a string whose value is the string representation of a
-positive integer value in base-10, and:
+positive integer value in base-10, with optional white space around it
+(see [Numeric strings](#75-numeric-strings)), and:
 
 1. *command* — A [Format String](#73-format-strings) containing the name of a runnable command that is run on a Worker
    host.
@@ -1876,7 +1969,8 @@ notifyPeriodInSeconds: <posinteger> | <posintstring> # @optional @fmtstring @ext
 ```
 
 Where `<posintstring>` is a string whose value is the string representation of a
-positive integer value in base-10, and:
+positive integer value in base-10, with optional white space around it
+(see [Numeric strings](#75-numeric-strings)), and:
 
 1. *notifyPeriodInSeconds* — Defines the maximum number of seconds between the two signals. It is possible that the actual
    duration allowed in a particular cancel event will be less than this amount
@@ -2066,6 +2160,35 @@ With the `EXPR` extension enabled, expressions that reference values not yet kno
 stage are type-checked using the declared types of those values, catching type errors as early
 as possible. See the [Expression Language](2026-02-Expression-Language) specification for details.
 
+### 7.5. Numeric strings
+
+`<intstring>`, `<posintstring>`, `<floatstring>`, `<nonnegativefloatstring>` and `<positivefloatstring>` are the string
+forms of a number. Each may have white space before and after the number, and that white space is ignored:
+`" 7 "` is the `<intstring>` 7, and `"2.5\n"` is the `<floatstring>` 2.5. White space inside the number is not allowed,
+so `"1 000"` is not an `<intstring>`, and a string that is empty or holds only white space is not a number.
+
+This applies wherever this specification reads a string as one of these forms:
+
+1. a value written in a template, such as a *default*, a number in the *default* or the item constraints of a
+   LIST[INT], LIST[FLOAT] or LIST[LIST[INT]] parameter (see [§2.13](#213-joblistintparameterdefinition-extension-expr),
+   [§2.14](#214-joblistfloatparameterdefinition-extension-expr) and
+   [§2.16](#216-joblistlistintparameterdefinition-extension-expr)), or an element of a *range* list;
+2. the string a [Format String](#73-format-strings) resolves to where one of these forms is expected, such as a
+   `<TaskParameterStringValue>` element of an `<IntRangeList>` or a `chunks.defaultTaskCount`; and
+3. a value given as a string for an INT or FLOAT Job Parameter when a Job is created, and a number given as a string
+   inside a value for a LIST[INT], LIST[FLOAT] or LIST[LIST[INT]] Job Parameter
+   (see [§2.13](#213-joblistintparameterdefinition-extension-expr),
+   [§2.14](#214-joblistfloatparameterdefinition-extension-expr) and
+   [§2.16](#216-joblistlistintparameterdefinition-extension-expr)).
+
+The white space is not part of the value. Where the text a number was written with is kept, as the
+[Expression Language](2026-02-Expression-Language#134-float-value-pass-through) does for a float value, the white space
+is not part of that text.
+
+*White space* is any character with the Unicode `White_Space` property: U+0009 to U+000D, U+0020, U+0085, U+00A0,
+U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. No other character is white space here. In
+particular U+001C to U+001F, U+200B (zero width space) and U+FEFF (zero width no-break space) are not.
+
 ## 8. `<SimpleAction>`
 
 This object is only available in the extension `FEATURE_BUNDLE_1`
@@ -2241,7 +2364,8 @@ cancelation: <CancelationMethod> # @optional
 ```
 
 Where `<posintstring>` is a string whose value is the string representation of a
-positive integer value in base-10, and:
+positive integer value in base-10, with optional white space around it
+(see [Numeric strings](#75-numeric-strings)), and:
 
 1. *let* — An ordered list of expression bindings evaluated once per task. Bound names are available in *script*
    and *args* fields, and can reference `Task.Param.*` values. See: [&lt;LetBindings&gt;](#36-letbindings).

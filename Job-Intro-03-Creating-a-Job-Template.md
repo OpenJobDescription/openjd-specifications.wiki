@@ -621,15 +621,17 @@ PATH_MAPPING_RULES='{
 ```
 
 Note that if you're following along on Windows with [Git for Windows](https://gitforwindows.org/) or another MinG bash,
-the POSIX path rewriting will put an incorrect path in the destination. Use this instead:
+the POSIX path rewriting will put an incorrect path in the destination, and turns `/mnt/shared/demo` in the
+parameter values into a Windows path under your Git installation, such as
+`C:/Program Files/Git/mnt/shared/demo`. Use this instead, which computes both paths with `cygpath`:
 
 ```bash
 PATH_MAPPING_RULES='{
   "version": "pathmapping-1.0",
   "path_mapping_rules": [
     {
-      "source_path_format": "POSIX",
-      "source_path": "F:/mnt/shared/demo",
+      "source_path_format": "WINDOWS",
+      "source_path": "'"$(cygpath -m /mnt/shared/demo)"'",
       "destination_path": "'"$(cygpath -m $(pwd))"'"
     }
   ]

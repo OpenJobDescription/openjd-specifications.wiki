@@ -376,8 +376,50 @@ does not know which branch will be taken at runtime. Both branches are evaluated
   types of the two branches (since either could be the runtime result).
 - If one branch succeeds and the other fails, the result is the type from the succeeding
   branch (wrapped in `unresolved` since the condition is unresolved). The failing branch's error
-  is suppressed — that branch would always fail at runtime, so it can never produce a value.
+  is suppressed — that branch would always fail at runtime, so it can never produce a value —
+  unless it names something that does not exist (see Names that Resolve Nowhere below).
 - If both branches fail, evaluation fails with an error describing both failures.
+
+**Operations on Values of Unknown Type:**
+
+An operand whose type is not known (`any`, or a type that static type checking leaves unbound,
+such as the element of a concatenation whose operands have no common element type) may have any
+type at run time. An operation on one is typed `any`, whichever signature it would otherwise
+select (a comparison or membership test is still a `bool`), and is not an error when a
+signature of its arity exists: `x[0]` with `x: any` is `any`, not the `string` of
+`__getitem__(string, int)`. A list whose element type is not known, such as `flatten` of a
+`list[any]`, holds values of unknown type: an operation on one that no signature matches is
+typed `any` the same way, so `1 in flatten([x])` is a `bool`. A list literal with an element of unknown type has element type
+`any`. The exception is list concatenation, typed as described in
+[List Concatenation](#213-list-operators).
+
+**List Comprehensions with Unknown Elements:**
+
+When the iterable of a list comprehension is unresolved, or its condition is unresolved for one of
+its elements, the evaluator does not know which elements the comprehension keeps, and a run may
+keep none and never evaluate the element expression. The condition and element expression are
+type-checked once with the loop variable unresolved, and the comprehension's type includes the
+empty list. If they fail, the error is suppressed (unless it names something that does not exist, see
+Names that Resolve Nowhere below) and the comprehension has type
+`list[nulltype]`: only a run that keeps no element can succeed, and a run that keeps one reports
+the error. Elements of a known iterable before the first unknown condition are evaluated as
+usual, and a failure on one that is kept is reported. See
+[List Comprehensions](#137-list-comprehensions).
+
+**Names that Resolve Nowhere:**
+
+Static type checking evaluates some parts of an expression that a run may skip: the branches of
+a conditional with an unknown condition, the operands of `and`/`or` after one whose value is not
+known, the links of a chained comparison after one whose value is not known, and the condition
+and element expression of a list comprehension over unknown elements. A failure in such a part
+is suppressed, as described above, because a run that skips it succeeds. A reference to a name
+that resolves nowhere is the exception, and is reported: an undefined symbol (`Param.Typo`), an
+unknown function (`strr(x)`), or a method or property that no type has (`x.uper()`, `x.nam`, or a property called as a method, such as `x.name()`). Whether a name exists
+does not depend on any value, so every run that evaluates the part fails on it, and reporting it
+loses only templates that succeed solely when the part is skipped. For example, both
+`1 if flag else strr(1)` and `[Param.Typo for x in values]` fail static type checking. A
+failure that depends on the values' types, such as `x.upper()` with `x: int`, is still
+suppressed.
 
 ### Progressive Expression Evaluation
 
@@ -389,7 +431,12 @@ At each stage, known values are evaluated concretely while unresolved values pro
    based on their declared types, because the template is not yet bound to particular parameter
    values. Task parameters (`Task.Param.*`) and session symbols (`Session.*`) are also unresolved.
    Let bindings that depend only on literals may evaluate concretely. Catches syntax errors,
-   type errors in constant subexpressions, and structural issues like undefined symbols.
+   type errors in constant subexpressions, and structural issues like undefined symbols. Errors
+   that depend on values are not reported in parts a run may not evaluate (the untaken branch
+   of a conditional with an unknown condition, `and`/`or` operands and chained-comparison links
+   after one whose value is not known, and the condition and element expression of a list
+   comprehension over unknown elements), but a name that resolves nowhere is (see Names that
+   Resolve Nowhere above).
 
 2. **Job parameter binding** ("submit time"). Job parameter values are now known, so `Param.*`
    symbols are concrete. Expressions in TEMPLATE scope can be fully evaluated. Expressions in
@@ -567,10 +614,13 @@ class PathMappingRule:
     def apply(self, *, path: str) -> tuple[bool, str]
 ```
 
-For `POSIX` and `WINDOWS` rules, matching uses `PurePath.is_relative_to()`. For `URI` rules,
-matching uses string prefix comparison on path boundaries — the input must start with the
-source URI and the next character (if any) must be `/`. This preserves the exact URI content
-without normalization.
+For `POSIX` and `WINDOWS` rules, matching compares whole path components, and `WINDOWS`
+components compare the way Windows compares file names. For `URI` rules, the scheme and authority
+compare case-insensitively and the path is compared on path boundaries: the input's path must start with
+the source URI's path, and the next character (if any) must be `/`. This preserves the exact URI content
+without normalization. How paths split into components, the requirement that `source_path` is absolute,
+and how to choose between several matching rules are in
+[How Jobs Are Run](How-Jobs-Are-Run#applying-path-mapping-rules-within-a-job-template).
 
 #### PathFormat
 
@@ -747,7 +797,7 @@ args:
 | `float` | Floating-point values (64-bit IEEE) |
 | `string` | String values |
 | `path` | Filesystem path values |
-| `range_expr` | Range expression string conforming to the [`<IntRangeExpr>`](2023-09-Template-Schemas#34111-intrangeexpr) grammar |
+| `range_expr` | Range expression conforming to the [`<IntRangeExpr>`](2023-09-Template-Schemas#34111-intrangeexpr) grammar; its value is its list of values, and its string form is its [canonical form](2023-09-Template-Schemas#34111-intrangeexpr) |
 | `T?` | Optional type: the value is `T` or `None`/`null` |
 | `nulltype` | The null type; its value can only be `None`/`null` |
 | `list[T]` | Ordered list of values of type `T` |
@@ -780,8 +830,38 @@ schemes are unaffected.
 
 Constraints on `T` in `list[T]`:
 
-1. `T` cannot be `S?`. A `None`/`null` value inside a list literal is an error.
+1. A list value never contains `None`/`null`; a `None`/`null` value inside a list literal is
+   an error. A `nulltype` member of `T` instead means that the list may be empty:
+   `list[nulltype]` is the empty list, and `list[S | nulltype]` is a list with elements of
+   type `S`, or the empty list.
 2. `T` can be `list[S]`, but cannot be nested a third time (`S` cannot be `list[U]`).
+
+A list value holds elements of a single type (see
+[section 1.2.6](#126-list-literal-type-inference)), so a list type whose element type is a
+union describes a set of list types, one per member: `list[int | string]` is a `list[int]` or
+a `list[string]`, and `list[int | float | nulltype]` is a `list[int]`, a `list[float]`, or the
+empty `list[nulltype]`. Only expression types have union element types; a list value's own
+type never does. These types come from list expressions whose elements' types are unions,
+and from list comprehensions whose elements are not known, which may be empty (see
+[section 1.3.7](#137-list-comprehensions)). Operations take
+the list's forms into account:
+
+- Indexing such a list, or iterating over it, gives its element type without the `nulltype`
+  member. The empty form has no element to give: indexing it is an out-of-bounds error (the
+  `__getitem__(list[nulltype], int) -> noreturn` signature, [section 2.1.7](#217-subscript-operator)),
+  and iterating over it does nothing.
+- A function argument whose type is a list with a union element type matches a signature when
+  one of its forms does, the empty form matching a `list[nulltype]` parameter. The call has
+  the union of the return types of the forms that match, and is an error when none matches.
+  For example, `sum(values)` with `values: list[int | float | nulltype]` has type
+  `int | float`, from the `list[int]`, `list[float]`, and `list[nulltype]` signatures of `sum`.
+  A `list[nulltype]` parameter is matched only by an argument known to be the empty list; an
+  argument of unknown element type takes the function's general signature.
+- An argument whose type is a union, such as the type of a conditional expression, is typed the
+  same way, one member at a time: `list[int] | list[string]` has the same forms as
+  `list[int | string]`, and `int | string` has the forms `int` and `string`. With
+  `names: list[string]` and `counts: list[int]`, `(names if flag else counts)[0]` has type
+  `string | int`, and `.upper()` of it is a `string`, from the run that takes `names`.
 
 #### 1.2.2. Built-in Symbol Types
 
@@ -837,6 +917,9 @@ and `Task.RawParam.<name>`:
 
 Note: `CHUNK[INT]` produces a `range_expr` type, not `list[int]`, enabling efficient
 representation of frame ranges. Use `list(Task.Param.Frame)` to convert to a list if needed.
+The string form of a `CHUNK[INT]` value is the chunk's own form: `<N>-<M>` for a `CONTIGUOUS` chunk, even with one or
+two values, and the canonical form for a `NONCONTIGUOUS` one. A `range_expr` computed from a chunk value, by slicing
+or `range_expr()` for example, is written in canonical form.
 
 ##### Session Symbols
 
@@ -887,8 +970,9 @@ rather than the expanded list.
 
 The conversions are:
 
-- `bool`/`int`/`float`/`path`/`range_expr` → `string` (a `range_expr` produces its canonical
-  form, like `"1-5"`)
+- `bool`/`int`/`float`/`path`/`range_expr` → `string` (a `range_expr` produces its
+  [canonical form](2023-09-Template-Schemas#34111-intrangeexpr), like `"1-5"` for `range_expr("1,2,3,4,5")`, or a
+  `CONTIGUOUS` chunk's `<N>-<M>`)
 - `string` → `path`
 - `float`/`string` → `int` (error if value cannot be represented exactly, e.g. `3.75`, `""`, `"3.1"`)
 - `int`/`string` → `float` (error if string cannot be parsed, e.g. `""`, `"nothing"`)
@@ -905,6 +989,11 @@ The conversions are:
 - `list[T]` → `list[U]` when each element `T` can be coerced to `U` (e.g., `list[path]` → `list[string]`).
   This applies recursively for nested lists.
 - `list[nulltype]` → `list[T]` for any `T` (empty list literal is compatible with any list type)
+
+A `string` converted to `int` or `float` may have white space before and after the number, which is ignored, as for
+the [numeric strings](2023-09-Template-Schemas#75-numeric-strings) of Template Schemas §7.5, which also defines white
+space: `" 7 "` becomes `7` and `"2.5\n"` becomes `2.5`. White space inside the number is still an error, as in
+`"1 000"`.
 
 #### 1.2.4. Method Call Coercion Restriction
 
@@ -930,6 +1019,8 @@ Equality (`==`) and inequality (`!=`) operators handle cross-type comparisons as
 
 - `string` vs `path`: The path is converted to string for comparison
 - `int` vs `float`: Numeric comparison (e.g., `5 == 5.0` is `true`)
+- `range_expr` vs `range_expr`: Equal when they have the same list of values, however they were written
+  (e.g., `range_expr("1,2,3") == range_expr("1-3")` is `true`)
 - `list` vs `range_expr`: The range_expr is expanded and compared element-by-element
 - `string` vs (`int` | `float`): Always unequal (e.g., `"5" == 5` is `false`)
 - `bool` vs any non-`bool`: Always unequal (e.g., `true == 1` is `false`)
@@ -958,6 +1049,8 @@ Without a target type context:
 4. If elements are `list[int]` and `list[float]`, the result is `list[list[float]]`.
 5. If elements are `list[path]` and `list[string]`, the result is `list[list[string]]`.
 6. The empty list `[]` evaluates to `list[nulltype]`, which is implicitly convertible to `list[T]` for any `T`.
+   A list comprehension that keeps no element also evaluates to `list[nulltype]` (see
+   [section 1.3.7](#137-list-comprehensions)).
 7. If elements have incompatible types (e.g., `int` and `string`), evaluation fails with an error.
 
 A `null`/`None` value cannot be an element of a list literal. Including `null` in a list is always an error.
@@ -996,8 +1089,9 @@ type is determined by the schema context in which the expression appears:
 - For a required field of type `T`, the target type is `T`.
 - For an optional field of type `T`, the target type is `T?`. If the expression evaluates
   to `None`/`null`, the field is omitted as if it were not specified.
-- For list items (e.g., in `args`), the target type is `T? | list[T]` where `T` is
-  the item type. This enables three behaviors:
+- For list items (e.g., in `args`, or a task parameter `range` list; see
+  [section 1.3.12](#1312-task-parameter-range-field-extensions)), the target type is
+  `T? | list[T]` where `T` is the item type. This enables three behaviors:
   1. If the result is a value of type `T`, it is added as a single item.
   2. If the result is `None`/`null`, the item is skipped and the list is one shorter.
   3. If the result is a `list[T]`, the list is flattened inline.
@@ -1049,9 +1143,24 @@ is preserved in output string interpolation. When an operation is performed on a
 it becomes a 64-bit IEEE floating point number, and string interpolation uses the shortest
 decimal string representation.
 
+The shortest decimal string representation is the one Python's `repr(float)` gives: the fewest
+significant digits that read back as the same 64-bit value, the one nearest the exact value when
+several strings have that many digits, and of two equally near, the one whose last digit is even.
+It uses fixed-point notation with at least one digit after the decimal point when
+`1e-4 <= abs(x) < 1e16` (`2.0`, `0.0001`, `1000000000000000.0`), and otherwise exponent notation
+with a sign and at least two exponent digits (`1e+16`, `1e-05`). Zero is always `0.0` (see below).
+
+A float given as a YAML or JSON number rather than as a string has no original string representation,
+so it is written the same way. A FLOAT parameter with `default: 2` outputs `"2.0"` from
+`{{Param.V}}`, and one with `default: 1.0e+20` outputs `"1e+20"`. This holds for a number item of a
+LIST[FLOAT] default or value, and for a number given as the value of a FLOAT Job Parameter.
+
 For example, if a job submission provides the value `"3.500"` to a float parameter:
 - `{{Param.V}}` outputs `"3.500"` (original form preserved)
 - `{{Param.V + 1}}` outputs `"4.5"` (shortest representation after computation)
+
+White space around the number is not part of its original form: if the submission provides `" 3.500 "`,
+`{{Param.V}}` also outputs `"3.500"`.
 
 Note: Float values use 64-bit IEEE 754 representation and are subject to standard floating-point
 precision (e.g., `0.1 + 0.2` produces `0.30000000000000004`, not `0.3`). The expression language
@@ -1090,6 +1199,60 @@ cannot shadow spec-defined symbols like `Param` or `Task`. A loop variable that 
 existing binding is an error.
 
 Python's nested comprehension syntax is not supported.
+
+The type of a list comprehension `[expr for var in iterable if condition]` depends on whether
+the elements it keeps are known:
+
+- Evaluated over a list value whose elements `condition` decides, the comprehension builds its
+  result from the values `expr` produces, and the result's type is the one
+  [section 1.2.6](#126-list-literal-type-inference) gives those values:
+  `[x if x > 1 else 2.5 for x in values]` is a `list[int]` or a `list[float]`, and
+  `[x if x > 1 else 'a' for x in values]` fails, as `[1, 'a']` does, when it produces both. A
+  result that would nest lists three levels deep is an error, and so is a `condition` that is not
+  a boolean for an element. When `condition` keeps no element, `expr` is never evaluated and the
+  result is `list[nulltype]`: for example, `[x for x in [1, 2] if x > 5] + ['a']` is `['a']`.
+- When static type checking cannot evaluate the comprehension, because the value of `iterable`, or
+  of `condition` for one of its elements, is not known, its type covers every result a run can
+  build, the empty one included. `var` has the element type of `iterable`: `E` for a `list[E]`,
+  `int` for a `range_expr`, and `any` for `any` or for a type variable that static type checking
+  leaves unbound (such as the `T3` of a `list[T3]` element). For a union it is the union of its
+  members' element types (`list[int] | list[string]` gives `int | string`); a member whose type
+  cannot be iterated gives `any`, as for an `iterable` of that type (below). A `nulltype` element
+  type or member contributes nothing (see [section 1.2.1](#121-expression-types)). `T` is the type
+  of `expr` with `var` of that type, with a `nulltype` member removed: a list cannot hold `null`,
+  so a run whose `expr` produces `null` fails. The comprehension has type `list[T | nulltype]`.
+  For example, `[x * 2 for x in values]` with `values: list[int]` has type `list[int | nulltype]`,
+  and indexing it gives `int`. When the elements of `iterable` are known, they are evaluated in
+  order until `condition` is not known for one of them, and the comprehension is typed as a whole
+  from there. An element before it whose `condition` is true is kept by every run, so a failure of
+  `expr` on it is an error, as is a `condition` that is not a boolean for an element before it, or
+  whose value is not known but whose type can never be a boolean for the first element it is not
+  known for (every run evaluates it there): `[x.upper() for x in [1, 2] if x == 1 or flag]` fails
+  static type checking with `flag: bool`, while `[x.upper() for x in [2, 1] if x == 1 or flag]`
+  fails only when it runs.
+- In that case the comprehension has type `list[nulltype]` when only a run that keeps no element
+  can succeed: nothing is left of `T` (`expr` can only be `null`), `T` is `noreturn` (`expr`
+  never produces a value), every form of `T` (see [section 1.2.1](#121-expression-types)) is a
+  list of lists, or `condition` or `expr` fails to type-check. A form that holds a type
+  variable, such as the `T1` of a signature the type was derived from, does not say what its
+  values are, and is not counted as a list of lists. Failing to type-check includes a
+  `condition` that can never be a boolean (a `condition` typed `noreturn` from operands whose
+  values are not known is not one: it fails the run itself, and the comprehension is typed from
+  `expr`; one that fails on known operands, such as `fail('m')`, fails to type-check), and an
+  `expr` that fails on operands whose values are known
+  (`[1 // 0 for x in values]`). Static type checking does not report such a failure: a run
+  whose `iterable` is empty, or whose `condition` keeps no element, succeeds, and a run that
+  evaluates the failing part reports it there. For example, `[x.upper() for x in values]` with
+  `values: list[int]` passes static type checking, and fails when it runs with `values` not
+  empty. A reference to an undefined symbol, an unknown function, or a method or property that no type has in `condition` or
+  `expr` is reported, since it fails every run that evaluates it whatever the values (see Names
+  that Resolve Nowhere in
+  [Static Type Checking via Unresolved Values](#static-type-checking-via-unresolved-values)):
+  `[strr(x) for x in values]` fails static type checking. An `iterable` whose value is known and cannot be iterated is an error. One whose
+  value is not known and whose type cannot be iterated binds `any`: its type may come from
+  typing an operation on values of unknown type, so a run reports it.
+- If the value of `iterable` is not known and it can only be the empty list, or `null` (which
+  fails every run), `expr` is not type-checked, and the comprehension has type `list[nulltype]`.
 
 Examples:
 - `[['-e', e] for e in Task.Environment]` transforms `["A=1", "B=2"]` into
@@ -1199,6 +1362,33 @@ steps:
           range: "{{ [Param.Scale * 2, Param.Scale + 0.5] }}"
 ```
 
+For every parameter type, an element of a `range` list that is exactly `"{{<expr>}}"` is a list item
+([section 1.3.2](#132-evaluation-within-template-schemas)) with the target type `T? | list[T]`,
+where `T` is `int` for INT and CHUNK[INT], `float` for FLOAT, and `string` for STRING and PATH: a `null`
+result drops the element, a list result is flattened into one element per member, and a result that does not
+coerce to the target ([section 1.2.3](#123-implicit-type-coercion)) is an error. For FLOAT the target also
+includes `int`, so `float? | int | list[float]`: an `int` result is kept as written rather than converted, as
+the `<floatstring>` it stands for would be, while the members of a list result are converted to `float`.
+
+The list's minimum and maximum number of elements apply to the list as written, and again to the list after
+this resolution, since dropped and flattened elements change its length.
+
+An element with text around its expressions, or with more than one expression, resolves to a string, as every
+element does in a template without EXPR, where each element is a `<TaskParameterStringValue>`.
+
+Coercion from `string` ignores white space around the number ([section 1.2.3](#123-implicit-type-coercion)), so a
+STRING value `" 7 "` as the whole element `"{{ Param.Value }}"` in an INT range is `7`, the same value the element
+resolves to without EXPR.
+
+```yaml
+- name: Frame
+  type: INT
+  range:
+    - 1
+    - "{{ Param.ExtraFrames }}"                     # a LIST[INT] parameter: flattened
+    - "{{ 100 if Param.IncludeHundred else null }}"  # dropped when false
+```
+
 ---
 
 ## 2. Function Library
@@ -1249,8 +1439,8 @@ a fractional power (e.g., `(-2.0) ** 0.5`) is an error (would produce a complex 
 | Signature | Description |
 |-----------|-------------|
 | `__add__(a: string, b: string) -> string` | `a + b` concatenation |
-| `__add__(a: string, b: range_expr) -> string` | `a + b` concatenation (range_expr converted to canonical string form) |
-| `__add__(a: range_expr, b: string) -> string` | `a + b` concatenation (range_expr converted to canonical string form) |
+| `__add__(a: string, b: range_expr) -> string` | `a + b` concatenation (range_expr converted to its string form, see §1.2.3) |
+| `__add__(a: range_expr, b: string) -> string` | `a + b` concatenation (range_expr converted to its string form, see §1.2.3) |
 | `__mul__(s: string, n: int) -> string` | `s * n` repetition |
 | `__contains__(a: string, b: string) -> bool` | `b in a` substring test |
 | `__not_contains__(a: string, b: string) -> bool` | `b not in a` substring test |
@@ -1276,9 +1466,16 @@ finding a common type:
 - `list[path] + list[string]` → `list[string]` (path elements coerced to string)
 - `list[nulltype] + list[T]` → `list[T]` (empty list takes the other's type)
 - `list[int] + range_expr` → `list[int]` (range_expr treated as `list[int]`)
-- `range_expr + list[T]` → `list[T]` (range_expr treated as `list[int]`, then coerced if needed)
+- `range_expr + list[T]` → the common type of `list[int]` and `list[T]` (range_expr treated as
+  `list[int]`, then coerced if needed: `list[float]` gives `list[float]`, `list[nulltype]` gives
+  `list[int]`)
 - `range_expr + range_expr` → `list[int]`
 - Concatenation of incompatible list types (e.g., `list[string] + list[int]`) is an error.
+
+Static type checking types a concatenation whose operands' values are not known the same way,
+from their types. An operand whose element type is not known (`any`) gives `list[any]`: the
+values decide the element type. Operands with no common element type are not an error there: the
+values decide (an empty list literal joins with any list); the element type is then not known.
 
 #### 2.1.4. Comparison Operators
 
@@ -1308,6 +1505,8 @@ cross-type pairs is an error. Bool comparison treats `False < True`.
 
 The `/` operator creates child paths by joining components. If the right operand is an
 absolute path, it replaces the left operand entirely (matching Python's `pathlib` behavior).
+An empty path, such as an empty `PATH` parameter value or `path("")`, adds nothing to a join, as
+in `pathlib`: `path("") / "k"` is `k`, `path("a") / ""` is `a`, and joining two empty paths gives `.`.
 For URI paths, joining a relative child is equivalent to `path(p.parts + child.parts)`,
 ensuring forward-slash separators are used regardless of the evaluator's `path_format`.
 A trailing slash on the left operand is consumed by the join (matching `pathlib` behavior),
@@ -1352,10 +1551,16 @@ Note: `not` remains strictly boolean — it requires a `bool` operand and return
 | Signature | Description |
 |-----------|-------------|
 | `__getitem__(list: list[T], index: int) -> T` | `list[index]` access by zero-based index |
+| `__getitem__(list: list[nulltype], index: int) -> noreturn` | Indexing the empty list: always an out-of-bounds error |
 | `__getitem__(r: range_expr, index: int) -> int` | `r[index]` access by zero-based index |
 | `__getitem__(s: string, index: int) -> string` | `s[index]` access single character by index |
 
 Negative indices count from the end: `list[-1]` is the last element. Index out of bounds is an error.
+With the `list[nulltype]` signature, indexing a list whose element type has a `nulltype`
+member gives the element type without it (the empty form contributes `noreturn`; see
+[section 1.2.1](#121-expression-types)): `list[int | nulltype]` gives `int`. A
+`list[nulltype]` signature applies only to an argument known to be the empty list: an
+argument whose element type is unknown, such as a `list[any]`, takes the general signature.
 
 Note: Indexing a `range_expr` treats it as an integer list, not as a string. `r[0]` returns
 the first integer in the range, not the first character of the range string.
@@ -1394,10 +1599,10 @@ sequences.
 | `bool(value: string) -> bool` | See string-to-bool conversion below |
 | `string(value: bool \| int \| float \| string \| path \| range_expr \| nulltype) -> string` | Convert to string (`nulltype` returns `"null"`) |
 | `string(value: list[T]) -> string` | Convert list to JSON string representation |
-| `int(value: int \| float \| string) -> int` | Convert to integer (error if not exact) |
-| `float(value: int \| float \| string) -> float` | Convert to float |
+| `int(value: int \| float \| string) -> int` | Convert to integer (error if not exact). A string may have white space around the number, as for [coercion](#123-implicit-type-coercion) |
+| `float(value: int \| float \| string) -> float` | Convert to float. A string may have white space around the number, as for [coercion](#123-implicit-type-coercion) |
 | `list(value: range_expr) -> list[int]` | Convert range expression to list |
-| `range_expr(s: string) -> range_expr` | Parse string as range expression (e.g., `"1-10"`, `"1,3,5-7"`) |
+| `range_expr(s: string) -> range_expr` | Parse string as range expression (e.g., `"1-10"`, `"1,3,5-7"`); the result keeps only the list of values, so `string(range_expr("1,5-7"))` is `"1,5-7"` and `string(range_expr("1,3,5,7"))` is `"1-7:2"` |
 | `range_expr(l: list[int]) -> range_expr` | Convert integer list to range expression |
 | `fail(message: string) -> noreturn` | Fail with error message |
 
@@ -1472,7 +1677,9 @@ rate = Param.Rate if Param.Rate > 0 else fail("must be positive")
 Note: `round(x, ndigits)` with positive `ndigits` preserves trailing zeros in the decimal
 representation. For example, `round(3.5, 2)` produces a value that converts to the string
 `"3.50"`, not `"3.5"`. With non-positive `ndigits`, the result is an integer (e.g.,
-`round(1234.5, -1)` returns `1230`).
+`round(1234.5, -1)` returns `1230`). Rounding is half-to-even on the exact value of `x`, as
+Python's `round` does: `round(2.675, 2)` is `2.67`, because the float 2.675 is slightly less than
+2.675. An `int` result outside the 64-bit signed range is an error.
 
 #### 2.2.3. List Functions
 
@@ -1691,7 +1898,6 @@ re_escape("file[1].txt")                        # returns "file\\[1\\]\\.txt"
 | `repr_sh(p: path) -> string` | Shell-escape a path for POSIX shells |
 | `repr_sh(args: list[string]) -> string` | Join list into space-separated shell-escaped strings |
 | `repr_sh(args: list[path]) -> string` | Join path list into space-separated shell-escaped strings |
-| `repr_sh(args: list[path]) -> string` | Join path list into space-separated shell-escaped strings |
 | `repr_cmd(s: string) -> string` | Escape a string for Windows CMD |
 | `repr_cmd(args: list[string]) -> string` | Join list into space-separated CMD-escaped strings |
 | `repr_pwsh(s: string) -> string` | Escape a string for PowerShell |
@@ -1699,20 +1905,59 @@ re_escape("file[1].txt")                        # returns "file\\[1\\]\\.txt"
 | `repr_pwsh(f: float) -> string` | Float literal for PowerShell |
 | `repr_pwsh(b: bool) -> string` | Boolean literal (`$true`/`$false`) for PowerShell |
 | `repr_pwsh(p: path) -> string` | Escape a path for PowerShell |
-| `repr_pwsh(r: range_expr) -> string` | String representation of range (e.g., `'1-10'`) |
+| `repr_pwsh(r: range_expr) -> string` | PowerShell string literal of the range's string form (e.g., `'1-10'`) |
 | `repr_pwsh(args: list[T]) -> string` | PowerShell array literal `@(...)` |
 | `repr_py(value: nulltype) -> string` | Returns `"None"` |
-| `repr_py(r: range_expr) -> string` | String representation (e.g., `'1-10'`) |
+| `repr_py(r: range_expr) -> string` | Python string literal of the range's string form (e.g., `'1-10'`) |
 | `repr_py(p: path) -> string` | Python string repr of path's string representation |
 | `repr_py(value: T) -> string` | Convert to Python representation (`T` in `bool`, `int`, `float`, `string`, `list`) |
 | `repr_json(value: nulltype) -> string` | Returns `"null"` |
-| `repr_json(r: range_expr) -> string` | String representation (e.g., `"1-10"`) |
+| `repr_json(r: range_expr) -> string` | JSON string of the range's string form (e.g., `"1-10"`) |
 | `repr_json(p: path) -> string` | JSON string representation of path's string value |
 | `repr_json(value: T) -> string` | Convert to JSON representation (`T` in `bool`, `int`, `float`, `string`, `list`) |
 
-`repr_sh` follows the behavior of Python's
+`repr_sh` quotes its argument for a POSIX shell (the
+[Shell Command Language](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html)
+of POSIX.1-2024). Its result is defined by the words a POSIX shell reads back from it, not by its
+exact bytes. When a non-interactive POSIX shell reads the result unquoted, in a command's arguments
+or a `for` loop's word list:
+
+- For a `string` or `path`, the shell reads exactly one word, and after quote removal that word is
+  equal to the input. A `path` is quoted in its string form. No expansion or field splitting changes
+  the word.
+- For a list of N strings or paths, the result is the N quoted items, in order, separated by single
+  spaces. The shell reads exactly N words, and the i-th is equal to the i-th item.
+- An empty string gives a quoted word that the shell reads as one empty word, such as `''`. An empty
+  list gives the empty string, which the shell reads as no words.
+- A string or path containing a NUL character (U+0000) cannot be a shell word, so `repr_sh` of it, or
+  of a list containing it, is an evaluation error.
+- `repr_sh` has no signature for `bool`, `int`, `float`, `nulltype`, `range_expr`, nested lists or
+  lists of anything other than strings or paths, so calling it with one of these is an error, as for
+  any call with no matching signature. To quote
+  a number or a boolean, convert it with `string()` first.
+
+Implementations may choose different quoting forms, so two conforming implementations can return
+different bytes for the same input. Python's
 [shlex.quote](https://docs.python.org/3/library/shlex.html#shlex.quote) and
-[shlex.join](https://docs.python.org/3/library/shlex.html#shlex.join).
+[shlex.join](https://docs.python.org/3/library/shlex.html#shlex.join) produce conforming output for
+any input without a NUL character, but they are not required.
+
+The property covers how the shell splits and unquotes words, in a shell whose locale encodes text
+as UTF-8 or in another encoding where every byte below 0x80 is the ASCII character of that value,
+as the C and POSIX locales do. These cases are outside it:
+
+- A result placed inside quotes in a script.
+- An unquoted word in the position of a command name, where the shell can still recognize a reserved
+  word such as `if` or an assignment such as `a=b`. Writing `command {{repr_sh(...)}}` puts the word
+  in an argument position.
+- An interactive shell, which can apply history expansion or treat control characters specially.
+- Text that is read by the shell a second time, as with `eval`.
+
+Unquoted text written directly next to the result, as in `--out={{repr_sh(Param.File)}}`, joins the
+same word, as it would for any quoted shell word.
+
+`repr_cmd` and `repr_pwsh` are not defined by a property. The rules below give their algorithms,
+because there is no existing library whose output an implementation would follow instead.
 
 `repr_cmd` produces Windows CMD-safe strings suitable for use in `.bat` files.
 Strings containing special characters (`& | < > ^ " ( ) % !` or whitespace) are wrapped in
@@ -1747,7 +1992,8 @@ preserves the nesting.
 [repr](https://docs.python.org/3/library/functions.html#repr).
 
 Examples:
-- `repr_sh(["echo", "hello world"])` returns `"echo 'hello world'"`
+- `repr_sh(["echo", "hello world"])` returns, for example, `"echo 'hello world'"` (one valid output)
+- `repr_sh("it's")` returns, for example, `"'it'\"'\"'s'"` or `"\"it's\""` (two valid outputs)
 - `repr_cmd("a & b")` returns `"\"a & b\""` (quoted, `&` is literal inside quotes)
 - `repr_cmd("a ^ b")` returns `"\"a ^^ b\""` (`^` escaped inside quotes)
 - `repr_cmd("hello!")` returns `"\"hello^^!\""` (`!` escaped as `^^!` for the delayed expansion context)
